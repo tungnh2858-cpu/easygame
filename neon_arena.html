@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Elemental Elements: Neon Arena</title>
+    <style>
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: #020205; color: #0ff;
+            font-family: 'Courier New', Courier, monospace;
+            overflow: hidden; text-shadow: 0 0 5px #0ff;
+        }
+        .scanlines {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            background-size: 100% 4px, 3px 100%; pointer-events: none; z-index: 999;
+        }
+        #gameCanvas { display: block; width: 100%; height: 100%; }
+        
+        #uiLayer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+        .hud { position: absolute; top: 20px; width: 35%; display: flex; flex-direction: column; gap: 8px; }
+        #p1Hud { left: 20px; }
+        #p2Hud { right: 20px; align-items: flex-end; color: #f0f; text-shadow: 0 0 5px #f0f; }
+        
+        .bar-container {
+            width: 100%; height: 20px; background: rgba(0, 0, 0, 0.8);
+            border: 2px solid currentColor; box-shadow: 0 0 10px currentColor;
+            position: relative; overflow: hidden; transform: skewX(-15deg);
+        }
+        #p1Hud .bar-container { color: #0f0; }
+        #p2Hud .bar-container { color: #f0f; }
+
+        .hp-bar { height: 100%; background: currentColor; box-shadow: 0 0 15px currentColor; transition: width 0.1s; }
+        #p1Hud .energy-bar { background: #0ff; box-shadow: 0 0 15px #0ff; }
+        #p2Hud .energy-bar { background: #ffaa00; box-shadow: 0 0 15px #ffaa00; }
+        .energy-bar { height: 100%; transition: width 0.1s; }
+        
+        .cooldowns { display: flex; gap: 10px; margin-top: 5px; }
+        .skill-icon {
+            width: 35px; height: 35px; background: rgba(0,0,0,0.8);
+            border: 2px solid currentColor; box-shadow: 0 0 10px currentColor;
+            display: flex; justify-content: center; align-items: center;
+            font-weight: bold; position: relative; overflow: hidden; transform: skewX(-10deg);
+        }
+        .cd-overlay { position: absolute; bottom: 0; left: 0; width: 100%; background: rgba(0,0,0,0.7); height: 0%; }
+        
+        #menu {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(2, 2, 5, 0.95);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            pointer-events: auto; z-index: 10;
+        }
+        h1 { font-size: 3.5em; text-transform: uppercase; letter-spacing: 5px; margin-bottom: 5px; color: #0ff; text-shadow: 0 0 10px #0ff, 0 0 20px #0ff; }
+        h2 { color: #fff; text-shadow: 0 0 5px #fff; margin-bottom: 20px; }
+
+        .char-grid {
+            display: grid; grid-template-columns: repeat(10, 1fr); gap: 10px;
+            margin: 10px; padding: 10px; background: rgba(0, 20, 40, 0.3); border: 1px solid #0ff; box-shadow: 0 0 15px rgba(0,255,255,0.2);
+        }
+        .char-card {
+            width: 80px; height: 100px; background: rgba(0, 0, 0, 0.8);
+            border: 2px solid #333; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            transition: 0.2s; color: #888; font-size: 10px; font-weight: bold; text-align: center; text-transform: uppercase;
+        }
+        .char-card:hover { transform: scale(1.1); border-color: #0ff; color: #0ff; z-index: 5; }
+        .char-color { width: 30px; height: 30px; margin-bottom: 10px; box-shadow: 0 0 10px currentColor; transform: rotate(45deg); }
+        .p1-selected { border-color: #0f0 !important; color: #0f0 !important; box-shadow: 0 0 20px #0f0; background: rgba(0, 255, 0, 0.1); }
+        .p2-selected { border-color: #f0f !important; color: #f0f !important; box-shadow: 0 0 20px #f0f; background: rgba(255, 0, 255, 0.1); }
+        
+        button {
+            padding: 15px 50px; font-size: 24px; cursor: pointer; background: transparent; color: #0ff; border: 2px solid #0ff;
+            box-shadow: 0 0 15px #0ff, inset 0 0 10px #0ff; text-transform: uppercase; font-family: inherit; font-weight: bold;
+            margin-top: 20px; transition: 0.2s; transform: skewX(-10deg);
+        }
+        button:hover { background: #0ff; color: #000; box-shadow: 0 0 30px #0ff; }
+        
+        #message {
+            position: absolute; top: 30%; width: 100%; text-align: center;
+            font-size: 70px; font-weight: bold; color: #ff0055;
+            text-shadow: 0 0 20px #ff0055, 0 0 40px #ff0055;
+            text-transform: uppercase; pointer-events: none; display: none; z-index: 5;
+            flex-direction: column; align-items: center; justify-content: center;
+        }
+
+        .end-buttons {
+            display: flex; gap: 20px; justify-content: center; margin-top: 30px; pointer-events: auto;
+        }
+
+        .end-buttons button {
+            font-size: 20px; padding: 10px 30px;
+        }
+
+        #pauseMenu {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.85); display: none; flex-direction: column;
+            align-items: center; justify-content: center; z-index: 20; pointer-events: auto;
+        }
+        
+        #pauseMenu h1 { color: #fff; text-shadow: 0 0 10px #fff; }
+
+        .control-btn {
+            position: absolute; top: 20px; right: 20px; z-index: 10;
+            background: rgba(0, 0, 0, 0.5); border: 1px solid #0ff; color: #0ff;
+            width: 40px; height: 40px; border-radius: 5px; cursor: pointer;
+            display: flex; justify-content: center; align-items: center;
+            pointer-events: auto; transform: none; padding: 0;
+            box-shadow: 0 0 5px #0ff; transition: 0.2s;
+        }
+        .control-btn:hover { background: #0ff; color: #000; box-shadow: 0 0 15px #0ff; }
+        .control-btn svg { width: 20px; height: 20px; fill: currentColor; }
+
+    </style>
+</head>
+<body>
+    <div class="scanlines"></div>
+    <div id="menu">
+        <h1>NEON ARENA</h1>
+        <h2 id="selectPhase">Player 1: Select Main Element</h2>
+        <div class="char-grid" id="charGrid"></div>
+        <button id="startBtn" style="display:none;" onclick="startGame()">ENTER ARENA</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="uiLayer" style="display:none;">
+        <button class="control-btn" id="pauseBtn" onclick="togglePause()" style="right: 50%; transform: translateX(50%);">
+            <svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+        </button>
+
+        <div class="hud" id="p1Hud">
+            <div style="font-weight: bold; font-size: 18px;" id="p1Name">P1</div>
+            <div class="bar-container"><div class="hp-bar" id="p1Hp"></div></div>
+            <div class="bar-container" style="height:10px;"><div class="energy-bar" id="p1En"></div></div>
+            <div style="font-size: 12px; font-weight: bold; color: #0ff; margin-top: 2px;" id="p1EnText">EN: 100</div>
+            <div class="cooldowns">
+                <div class="skill-icon">I<div class="cd-overlay" id="p1UltCd"></div></div>
+                <div class="skill-icon">O<div class="cd-overlay" id="p1SupCd"></div></div>
+            </div>
+        </div>
+        
+        <div class="hud" id="p2Hud">
+            <div style="font-weight: bold; font-size: 18px;" id="p2Name">P2</div>
+            <div class="bar-container"><div class="hp-bar" id="p2Hp"></div></div>
+            <div class="bar-container" style="height:10px;"><div class="energy-bar" id="p2En"></div></div>
+            <div style="font-size: 12px; font-weight: bold; color: #ffaa00; margin-top: 2px;" id="p2EnText">EN: 100</div>
+            <div class="cooldowns">
+                <div class="skill-icon">3<div class="cd-overlay" id="p2UltCd"></div></div>
+                <div class="skill-icon">6<div class="cd-overlay" id="p2SupCd"></div></div>
+            </div>
+        </div>
+        
+        <div id="message">
+            <span id="winnerText">FIGHT!</span>
+            <div class="end-buttons" id="endButtons" style="display: none;">
+                <button onclick="startGame()">PLAY AGAIN</button>
+                <button onclick="goHome()">HOME</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="pauseMenu">
+        <h1>PAUSED</h1>
+        <button onclick="togglePause()">RESUME</button>
+        <button onclick="goHome()">HOME</button>
+    </div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let width, height;
+    
+    // Massive World
+    const worldWidth = 3200;
+    const worldHeight = 1000;
+    let camera = { x: 0, y: 0, zoom: 1 };
+    let screenShake = 0;
+
+    function resize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = width;
+        canvas.height = height;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Game Entities
+    let p1, p2;
+    let hitboxes = [];
+    let projectiles = [];
+    let particles = [];
+    let ghosts = [];
+    let damageTexts = [];
+    let supports = [];
+    let platforms = [];
+    let hazards = [];
+    let globalTimeFreeze = 0;
+    let gameActive = false;
+    let isPaused = false;
+    let frameCount = 0;
+
+    const characterRoster = [
+        { name: "Magma", color: "#ff4500", combos: ["S+J", "W+K"] },
+        { name: "Wind", color: "#98fb98", combos: ["W+J", "S+J", "W+K", "S+K", "W+U"] },
+        { name: "Ice", color: "#00ffff", combos: ["S+J", "S+U", "W+K"] },
+        { name: "Thunder", color: "#ffd700", combos: ["W+J", "S+K", "W+K", "W+U"] },
+        { name: "Dark", color: "#4b0082", combos: ["S+J", "S+K", "W+U"] },
+        { name: "Light", color: "#ffffe0", combos: ["W+K", "S+K", "W+J", "S+U"] },
+        { name: "Sonic", color: "#1e90ff", combos: ["S+J", "W+U"] },
+        { name: "Earth", color: "#8b4513", combos: ["S+K", "W+J"] },
+        { name: "Metal", color: "#a9a9a9", combos: ["S+J", "W+K", "S+K"] },
+        { name: "Poison", color: "#800080", combos: ["S+U", "W+J", "S+K"] },
+        { name: "Water", color: "#4169e1", combos: ["W+J", "S+J", "W+U"] },
+        { name: "Wood", color: "#228b22", combos: ["S+K", "S+J"] },
+        { name: "Blood", color: "#ff0000", combos: ["S+J", "W+J", "S+K", "W+U"] },
+        { name: "Time", color: "#fff8dc", combos: ["W+K", "S+K", "W+J", "S+J", "W+U"] },
+        { name: "Space", color: "#191970", combos: ["W+K", "S+K", "W+J", "S+U"] },
+        { name: "Sand", color: "#f4a460", combos: ["S+J", "S+U"] },
+        { name: "Crystal", color: "#e0ffff", combos: ["S+K", "W+J", "S+J"] },
+        { name: "Lava", color: "#ff8c00", combos: ["S+J", "W+K"] },
+        { name: "Gravity", color: "#2f4f4f", combos: ["S+K", "W+J", "W+K"] },
+        { name: "Plasma", color: "#ff1493", combos: ["W+J", "S+U", "W+U", "S+K"] }
+    ];
+
+    const assistantRoster = [
+        { name: "Aeolus", type: "shield", color: "#98fb98", desc: "Wind Wall (Blocks Proj)" },
+        { name: "Titan", type: "knockback", color: "#8b4513", desc: "Heavy Punch" },
+        { name: "Chronos Jr.", type: "slow", color: "#fff8dc", desc: "Time Slow Zone" },
+        { name: "Medusa", type: "stun", color: "#228b22", desc: "Petrify Beam" }
+    ];
+
+    const mapRoster = [
+        { id: "cyber", name: "Cyber Lab", color: "#0ff", bg: "#020510", rule: "Random Lasers" },
+        { id: "magma", name: "Magma Core", color: "#ff4500", bg: "#100200", rule: "Lava Pits Edge" },
+        { id: "glacier", name: "Glacier Peak", color: "#00ffff", bg: "#001015", rule: "Slippery Floor" },
+        { id: "thunder", name: "Thunder Plain", color: "#ffd700", bg: "#050505", rule: "Random Lightning" },
+        { id: "void", name: "Void Space", color: "#4b0082", bg: "#0a001a", rule: "Low Gravity" },
+        { id: "toxic", name: "Toxic Factory", color: "#800080", bg: "#100010", rule: "Toxic Floor" }
+    ];
+
+    let selections = { p1Main: null, p1Sup: null, p2Main: null, p2Sup: null, map: null };
+    let selectStep = 0; 
+
+    function renderMenuGrid(list, isMap = false) {
+        const grid = document.getElementById('charGrid');
+        grid.innerHTML = '';
+        list.forEach((item, index) => {
+            let card = document.createElement('div');
+            card.className = 'char-card';
+            let bgC = isMap ? item.bg : '#000';
+            card.innerHTML = `<div class="char-color" style="background:${bgC}; border: 2px solid ${item.color}; box-shadow: 0 0 10px ${item.color}"></div>
+                              <div style="color:${item.color}">${item.name}</div>
+                              ${isMap ? `<div style="font-size:8px; margin-top:5px; color:#aaa">${item.rule}</div>` : ''}
+                              ${item.desc ? `<div style="font-size:8px; margin-top:5px; color:#aaa">${item.desc}</div>` : ''}`;
+            card.onclick = () => selectItem(index, card, isMap, list);
+            grid.appendChild(card);
+        });
+    }
+
+    function selectItem(index, cardElem, isMap, list) {
+        const phaseTxt = document.getElementById('selectPhase');
+        
+        if (selectStep === 0) {
+            selections.p1Main = list[index]; cardElem.classList.add('p1-selected');
+            phaseTxt.innerText = "Player 1: Select Assistant";
+            setTimeout(() => renderMenuGrid(assistantRoster), 200); selectStep++;
+        } else if (selectStep === 1) {
+            selections.p1Sup = list[index]; cardElem.classList.add('p1-selected');
+            phaseTxt.innerText = "Player 2: Select Main Element";
+            setTimeout(() => renderMenuGrid(characterRoster), 200); selectStep++;
+        } else if (selectStep === 2) {
+            selections.p2Main = list[index]; cardElem.classList.add('p2-selected');
+            phaseTxt.innerText = "Player 2: Select Assistant";
+            setTimeout(() => renderMenuGrid(assistantRoster), 200); selectStep++;
+        } else if (selectStep === 3) {
+            selections.p2Sup = list[index]; cardElem.classList.add('p2-selected');
+            phaseTxt.innerText = "Select Interactive Map";
+            setTimeout(() => renderMenuGrid(mapRoster, true), 200); selectStep++;
+        } else if (selectStep === 4) {
+            selections.map = list[index];
+            document.querySelectorAll('.char-card').forEach(c => {
+                c.style.borderColor = '#333'; c.style.boxShadow = 'none';
+            });
+            cardElem.style.borderColor = selections.map.color;
+            cardElem.style.boxShadow = `0 0 20px ${selections.map.color}, inset 0 0 20px ${selections.map.color}`;
+            phaseTxt.innerText = "ARENA READY";
+            document.getElementById('startBtn').style.display = 'block';
+        }
+    }
+    renderMenuGrid(characterRoster);
+
+    class Particle {
+        constructor(x, y, color, speed, life, size) {
+            this.x = x; this.y = y;
+            let angle = Math.random() * Math.PI * 2;
+            let v = Math.random() * speed + 1;
+            this.vx = Math.cos(angle) * v; this.vy = Math.sin(angle) * v;
+            this.color = color; this.life = life; this.maxLife = life; this.size = size;
+        }
+        update() { this.x += this.vx; this.y += this.vy; this.vx *= 0.9; this.vy *= 0.9; this.life--; }
+        draw(ctx) {
+            ctx.globalAlpha = Math.max(0, this.life / this.maxLife);
+            ctx.fillStyle = this.color; ctx.shadowColor = this.color; ctx.shadowBlur = 15;
+            // Diamond shape for "Glow Diamond Particles" spec
+            ctx.beginPath();
+            ctx.moveTo(this.x, this.y - this.size);
+            ctx.lineTo(this.x + this.size, this.y);
+            ctx.lineTo(this.x, this.y + this.size);
+            ctx.lineTo(this.x - this.size, this.y);
+            ctx.fill(); ctx.globalAlpha = 1;
+        }
+    }
+
+    function spawnParticles(x, y, color, count, speed=10, life=30, size=5) {
+        for(let i=0; i<count; i++) particles.push(new Particle(x, y, color, speed, life, size));
+    }
+
+    class Ghost {
+        constructor(x, y, color, pose, dir) {
+            this.x = x; this.y = y; this.color = color; this.pose = pose; this.dir = dir;
+            this.life = 15; this.maxLife = 15;
+        }
+        update() { this.life--; }
+        draw(ctx) {
+            ctx.globalAlpha = (this.life / this.maxLife) * 0.5;
+            drawStickman(ctx, this.x, this.y, this.color, this.pose, this.dir);
+            ctx.globalAlpha = 1;
+        }
+    }
+
+    class DamageText {
+        constructor(x, y, text, color) {
+            this.x = x; this.y = y; this.text = text; this.color = color;
+            this.life = 40; this.vy = -2;
+        }
+        update() { this.y += this.vy; this.life--; }
+        draw(ctx) {
+            ctx.globalAlpha = Math.max(0, this.life / 40);
+            ctx.fillStyle = this.color; ctx.font = "bold 30px 'Courier New'";
+            ctx.shadowColor = this.color; ctx.shadowBlur = 10;
+            ctx.fillText(this.text, this.x, this.y); ctx.globalAlpha = 1;
+        }
+    }
+
+    function drawStickman(ctx, x, y, color, pose, dir) {
+        ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1);
+        ctx.strokeStyle = color; ctx.fillStyle = '#fff';
+        ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.shadowColor = color; ctx.shadowBlur = 20;
+
+        // Glowing Head
+        ctx.beginPath(); ctx.arc(0, -50, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Body Core
+        ctx.beginPath(); ctx.moveTo(0, -38); ctx.lineTo(0, 10); ctx.stroke();
+
+        // Poses
+        if (pose === 'idle') {
+            ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(10, 0); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(-10, 0); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(15, 45); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(-15, 45); ctx.stroke();
+        } else if (pose === 'defend') {
+            ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(15, -35); ctx.lineTo(20, -15); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(-10, -10); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(15, 30); ctx.lineTo(10, 45); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(-15, 30); ctx.lineTo(-10, 45); ctx.stroke();
+        } else if (pose === 'punch') {
+            ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(35, -25); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(-15, -10); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(20, 45); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(-20, 45); ctx.stroke();
+        } else if (pose === 'heavy' || pose === 'kick') {
+            ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(15, -10); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(-20, -30); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(35, 20); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(-20, 45); ctx.stroke();
+        } else if (pose === 'magic' || pose === 'ult') {
+            ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(25, -55); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(-25, -55); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(15, 45); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(-15, 45); ctx.stroke();
+        } else if (pose === 'dash') {
+            ctx.rotate(Math.PI/4);
+            ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(20, -5); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(-20, -5); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(10, 35); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(-20, 20); ctx.stroke();
+        } else if (pose === 'hit' || pose === 'stun') {
+            ctx.rotate(-Math.PI/6);
+            ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(-25, -45); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(15, -40); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(-25, 30); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(25, 30); ctx.stroke();
+        } else if (pose === 'run') {
+            ctx.rotate(Math.PI/16); // Lean forward slightly while running
+            ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(15, -10); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(-15, -10); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(20, 25); ctx.lineTo(10, 45); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(-15, 25); ctx.lineTo(-25, 40); ctx.stroke();
+        } else { // Jump
+            ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(25, -40); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(-25, -40); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(15, 20); ctx.lineTo(10, 45); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(-15, 20); ctx.lineTo(-10, 45); ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    class Hitbox {
+        constructor(x, y, w, h, color, damage, owner, duration, knockback, isUlt = false) {
+            this.x = x; this.y = y; this.w = w; this.h = h;
+            this.color = color; this.damage = damage; this.owner = owner;
+            this.duration = duration; this.life = duration;
+            this.knockback = knockback; this.active = true; this.isUlt = isUlt;
+            this.hitPlayers = new Set();
+        }
+        update() { this.life--; if (this.life <= 0) this.active = false; }
+        draw(ctx) {
+            if (this.life <= 0) return;
+            ctx.save(); ctx.globalAlpha = Math.max(0, this.life / this.duration);
+            ctx.fillStyle = this.color; ctx.shadowColor = this.color; ctx.shadowBlur = 20;
+            if(this.isUlt) {
+                 ctx.fillRect(this.x - this.w/2, this.y - this.h/2, this.w, this.h);
+            } else {
+                 // Diamond Hitbox visual
+                 ctx.beginPath();
+                 ctx.moveTo(this.x, this.y - this.h/2); ctx.lineTo(this.x + this.w/2, this.y);
+                 ctx.lineTo(this.x, this.y + this.h/2); ctx.lineTo(this.x - this.w/2, this.y);
+                 ctx.fill();
+            }
+            ctx.restore();
+        }
+    }
+
+    class Projectile {
+        constructor(x, y, w, h, vx, vy, color, damage, owner, duration) {
+            this.x = x; this.y = y; this.w = w; this.h = h;
+            this.vx = vx; this.vy = vy; this.color = color;
+            this.damage = damage; this.owner = owner;
+            this.life = duration; this.active = true;
+        }
+        update() {
+            this.x += this.vx; this.y += this.vy;
+            if (this.life % 2 === 0) spawnParticles(this.x, this.y, this.color, 1, 2, 10, 2);
+            this.life--; if (this.life <= 0) this.active = false;
+        }
+        draw(ctx) {
+            ctx.save(); ctx.translate(this.x, this.y);
+            let angle = Math.atan2(this.vy, this.vx); ctx.rotate(angle);
+            ctx.fillStyle = this.color; ctx.shadowColor = this.color; ctx.shadowBlur = 15;
+            ctx.beginPath();
+            ctx.moveTo(this.w/2, 0); ctx.lineTo(-this.w/2, -this.h/2); ctx.lineTo(-this.w/2, this.h/2);
+            ctx.fill();
+            ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, this.h/4, 0, Math.PI*2); ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    class Assistant {
+        constructor(x, y, data, dir, targetPlayer, ownerPlayer) {
+            this.x = x; this.y = y; this.data = data; this.dir = dir;
+            this.target = targetPlayer; this.owner = ownerPlayer;
+            this.life = 120; this.state = 'appear'; this.color = data.color;
+        }
+        update() {
+            this.life--;
+            if(this.life === 90) {
+                this.state = 'magic';
+                spawnParticles(this.x, this.y, this.color, 30, 10, 20, 4);
+                
+                if (this.data.type === 'shield') { // Aeolus Wind Wall
+                    hitboxes.push(new Hitbox(this.x + this.dir*50, this.y, 40, 200, this.color, 0, this.owner, 180, 0));
+                    // Logic: Projectiles hitting this are destroyed in checkCollisions
+                } else if (this.data.type === 'knockback') { // Titan Punch
+                    hitboxes.push(new Hitbox(this.x + this.dir*60, this.y, 100, 100, this.color, 30, this.owner, 20, 50));
+                } else if (this.data.type === 'slow') { // Chronos Slow
+                    hitboxes.push(new Hitbox(this.x, this.y, 400, 400, 'rgba(255,248,220,0.3)', 0, this.owner, 120, 0, true));
+                } else if (this.data.type === 'stun') { // Medusa Petrify
+                    projectiles.push(new Projectile(this.x + this.dir*40, this.y-30, 80, 20, this.dir*20, 0, this.color, 10, this.owner, 40));
+                }
+            }
+        }
+        draw(ctx) {
+            ctx.globalAlpha = Math.max(0, this.life / 120);
+            drawStickman(ctx, this.x, this.y, this.color, this.state, this.dir);
+            ctx.fillStyle = this.color; ctx.font = "14px Courier"; ctx.fillText(this.data.name, this.x-20, this.y-70);
+            ctx.globalAlpha = 1;
+        }
+    }
+
+    class Player {
+        constructor(x, y, charData, supData, controls, isP1) {
+            this.x = x; this.y = y; this.vx = 0; this.vy = 0;
+            this.charData = charData; this.supData = supData; this.color = charData.color;
+            this.controls = controls; this.isP1 = isP1; this.dir = isP1 ? 1 : -1;
+            
+            this.hp = 3000; this.maxHp = 3000;
+            this.energy = 100; // Energy can stack infinitely beyond 100
+            this.state = 'idle'; 
+            
+            this.attackCd = 0; this.dashCd = 0; this.jumps = 0; this.grounded = false;
+            this.ultCd = 0; this.supCd = 0;
+            
+            this.stunTimer = 0; this.petrifyTimer = 0; this.slowTimer = 0;
+            
+            this.keys = { w: false, s: false, a: false, d: false, j: false, k: false, l: false, u: false, i: false, o: false };
+            this.prevKeys = { ...this.keys };
+        }
+
+        takeDamage(amount, knockback, dir, isPetrify = false) {
+            if (this.state === 'defend') { amount *= 0.2; knockback *= 0.1; }
+            this.hp -= amount;
+            damageTexts.push(new DamageText(this.x + (Math.random()*20-10), this.y - 60, Math.floor(amount), '#fff'));
+            
+            screenShake = Math.max(screenShake, amount * 0.3);
+            spawnParticles(this.x, this.y - 40, this.color, 15, 12, 30, 4);
+
+            if (this.state !== 'defend') {
+                this.vx = dir * knockback; this.vy = -5;
+                this.state = 'hit'; this.stunTimer = 20;
+            }
+            if (isPetrify) { this.petrifyTimer = 60; this.state = 'stun'; this.vx = 0; }
+        }
+
+        // The core requirement: Check if character has the combo configured
+        hasCombo(comboString) {
+            return this.charData.combos.includes(comboString);
+        }
+
+        executeAttack() {
+            let k = this.keys; let pk = this.prevKeys;
+            let target = this.isP1 ? p2 : p1;
+            
+            // Key Press Events (Only trigger on initial press)
+            let justPressed = (btn) => k[btn] && !pk[btn];
+
+            if (this.attackCd > 0) return;
+
+            // ULTIMATE: S + I (Always available, overrides combos)
+            if (k.s && justPressed('i') && this.energy >= 100) {
+                this.energy -= 100; this.state = 'ult'; this.attackCd = 120;
+                globalTimeFreeze = 150; // Freeze Screen
+                screenShake = 50;
+                spawnParticles(this.x, this.y, this.color, 100, 25, 60, 6);
+                
+                // Massive Full Screen Hitbox based on character
+                hitboxes.push(new Hitbox(worldWidth/2, worldHeight/2, worldWidth, worldHeight, this.color, 150, this, 10, 30, true));
+                return;
+            }
+
+            // Normal I (Cost 50)
+            if (justPressed('i') && !k.s && this.energy >= 50) {
+                 this.energy -= 50; this.state = 'magic'; this.attackCd = 60;
+                 projectiles.push(new Projectile(this.x + this.dir*40, this.y-40, 80, 80, this.dir*25, 0, this.color, 50, this, 60));
+                 return;
+            }
+
+            // ASSISTANT: O
+            if (justPressed('o') && this.supCd <= 0) {
+                this.supCd = 900; // 15 sec * 60fps
+                supports.push(new Assistant(this.x - this.dir*80, this.y, this.supData, this.dir, target, this));
+                return;
+            }
+
+            // --- DYNAMIC COMBO CHECKING ---
+            
+            // J attacks
+            if (justPressed('j')) {
+                if (k.s && this.hasCombo('S+J')) {
+                    this.state = 'heavy'; this.attackCd = 30;
+                    hitboxes.push(new Hitbox(this.x + this.dir*50, this.y-20, 80, 60, this.color, 30, this, 15, 20));
+                } else if (k.w && this.hasCombo('W+J')) {
+                    this.state = 'kick'; this.attackCd = 25; this.vy = -10; this.vx = this.dir*15;
+                    hitboxes.push(new Hitbox(this.x, this.y, 80, 80, this.color, 25, this, 20, 15));
+                } else { // Basic J
+                    this.state = 'punch'; this.attackCd = 15;
+                    hitboxes.push(new Hitbox(this.x + this.dir*40, this.y-30, 60, 40, '#fff', 10, this, 10, 5));
+                }
+            }
+
+            // K attacks
+            else if (justPressed('k')) {
+                if (k.s && this.hasCombo('S+K')) {
+                    this.state = 'magic'; this.attackCd = 45;
+                    hitboxes.push(new Hitbox(this.x + this.dir*80, this.y, 60, 100, this.color, 25, this, 60, 5));
+                } else if (k.w && this.hasCombo('W+K')) {
+                    this.state = 'dash'; this.attackCd = 40; this.vy = -20; this.vx = this.dir*10;
+                    hitboxes.push(new Hitbox(this.x, this.y-20, 100, 100, this.color, 35, this, 20, 25));
+                } else { // Basic K (Dash)
+                    this.state = 'dash'; this.attackCd = 30; this.vx = this.dir*30; this.vy = 0;
+                    ghosts.push(new Ghost(this.x, this.y, this.color, 'dash', this.dir));
+                }
+            }
+
+            // U attacks (Ranged)
+            else if (justPressed('u')) {
+                if (k.s && this.hasCombo('S+U')) {
+                    this.state = 'magic'; this.attackCd = 50;
+                    // Trap on floor
+                    hitboxes.push(new Hitbox(this.x + this.dir*150, worldHeight-100, 100, 20, this.color, 15, this, 180, 0));
+                } else if (k.w && this.hasCombo('W+U')) {
+                    this.state = 'magic'; this.attackCd = 40;
+                    projectiles.push(new Projectile(this.x + this.dir*30, this.y-60, 40, 40, this.dir*15, 10, this.color, 30, this, 60));
+                } else { // Basic U
+                    this.state = 'magic'; this.attackCd = 35;
+                    projectiles.push(new Projectile(this.x + this.dir*40, this.y-40, 50, 20, this.dir*18, 0, this.color, 20, this, 80));
+                }
+            }
+        }
+
+        update() {
+            if (this.petrifyTimer > 0) {
+                this.petrifyTimer--; if (this.petrifyTimer <= 0) this.state = 'idle';
+                return;
+            }
+            if (this.stunTimer > 0) {
+                this.stunTimer--; if (this.stunTimer <= 0) this.state = 'idle';
+            }
+
+            this.energy += 0.12;
+            if (this.attackCd > 0) this.attackCd--;
+            if (this.supCd > 0) this.supCd--;
+            if (this.slowTimer > 0) this.slowTimer--;
+
+            let target = this.isP1 ? p2 : p1;
+            if (this.state !== 'dash' && this.state !== 'hit' && this.state !== 'stun' && this.state !== 'ult') {
+                this.dir = target.x < this.x ? -1 : 1;
+            }
+
+            if (this.state !== 'stun' && this.state !== 'hit') {
+                
+                // Movement Speed scaling based on Slow
+                let moveSpd = (this.slowTimer > 0) ? 0.7 : 1.8;
+
+                if (this.keys.a) { this.vx -= moveSpd; if (this.grounded && this.state === 'idle') this.state = 'run'; }
+                else if (this.keys.d) { this.vx += moveSpd; if (this.grounded && this.state === 'idle') this.state = 'run'; }
+                else if (this.grounded && this.state === 'run') { this.state = 'idle'; }
+
+                if (!isPaused) {
+                    // Jump (L)
+                    if (this.keys.l && !this.prevKeys.l && this.jumps < 2) {
+                        this.vy = (selections.map.id === 'void') ? -10 : -15; // Low gravity map logic
+                        this.jumps++; this.grounded = false; this.state = 'jump';
+                        spawnParticles(this.x, this.y, '#fff', 10, 5, 15, 3);
+                    }
+
+                    // Defend (S alone without attacks)
+                    if (this.keys.s && this.grounded && !this.keys.j && !this.keys.k && !this.keys.u && !this.keys.i) {
+                        this.state = 'defend'; if (this.energy > 0) this.energy -= 0.2;
+                    } else if (this.state === 'defend') { this.state = 'idle'; }
+
+                    this.executeAttack();
+                }
+            }
+
+            this.vx *= 0.82; // Friction applied regardless of stun state so knockbacks slow down
+
+            // Map Hazards & Physics
+            let grav = (selections.map.id === 'void') ? 0.3 : 0.8;
+            this.vy += grav; 
+            
+            if (this.slowTimer > 0) { this.vx *= 0.5; this.vy *= 0.8; } // Slow effect
+
+            // Slippery Ice Map
+            if (selections.map.id === 'glacier' && this.grounded && !this.keys.a && !this.keys.d) {
+                this.vx *= 0.98; // Very low friction
+            }
+
+            this.y += this.vy; this.x += this.vx;
+            this.grounded = false;
+            
+            // Ground Limit
+            if (this.y > worldHeight - 100) {
+                // Magma Core Edge Death
+                if (selections.map.id === 'magma' && (this.x < 200 || this.x > worldWidth - 200)) {
+                    this.takeDamage(30, 0, 0);
+                    this.x = worldWidth/2 + (this.isP1?-100:100); this.y = 200; this.vy = 0;
+                    spawnParticles(this.x, worldHeight-100, '#ff4500', 50, 15, 40, 6);
+                } else {
+                    this.y = worldHeight - 100; this.vy = 0; this.grounded = true; this.jumps = 0;
+                    if(this.state === 'jump' || this.state === 'kick' || this.state === 'dash') this.state = 'idle';
+                }
+            }
+
+            // Walls
+            if (this.x < 50) this.x = 50;
+            if (this.x > worldWidth - 50) this.x = worldWidth - 50;
+            
+            // Update Prev Keys
+            this.prevKeys = { ...this.keys };
+        }
+
+        draw(ctx) {
+            if (this.petrifyTimer > 0) {
+                ctx.fillStyle = 'rgba(100, 100, 100, 0.8)';
+                ctx.fillRect(this.x - 30, this.y - 70, 60, 80);
+            }
+            if (this.slowTimer > 0) {
+                 ctx.strokeStyle = '#fff8dc'; ctx.lineWidth = 2;
+                 ctx.beginPath(); ctx.arc(this.x, this.y-30, 60, 0, Math.PI*2); ctx.stroke();
+            }
+            drawStickman(ctx, this.x, this.y, this.color, this.state, this.dir);
+        }
+    }
+
+    window.addEventListener('keydown', (e) => {
+        if (!gameActive || isPaused) return; let k = e.key.toLowerCase();
+        // P1: WASD, J(atk1), K(atk2), L(jump), U(atk3), I(ult), O(sup)
+        if (['w','s','a','d','j','k','l','u','i','o'].includes(k)) p1.keys[k] = true;
+        // P2: Arrows(WASD), 123(JKU), 4(L/jump), 5(I/ult), 6(O/sup) -> Mapped internally to same letters for logic
+        if (k === 'arrowup') p2.keys.w = true;
+        if (k === 'arrowdown') p2.keys.s = true;
+        if (k === 'arrowleft') p2.keys.a = true;
+        if (k === 'arrowright') p2.keys.d = true;
+        if (k === '1') p2.keys.j = true;
+        if (k === '2') p2.keys.k = true;
+        if (k === '4') p2.keys.u = true; // mapped U to 4
+        if (k === '3') p2.keys.l = true; // Jump mapped to 3
+        if (k === '5') p2.keys.i = true;
+        if (k === '6') p2.keys.o = true;
+    });
+
+    window.addEventListener('keyup', (e) => {
+        if (!gameActive || isPaused) return; let k = e.key.toLowerCase();
+        if (['w','s','a','d','j','k','l','u','i','o'].includes(k)) p1.keys[k] = false;
+        if (k === 'arrowup') p2.keys.w = false;
+        if (k === 'arrowdown') p2.keys.s = false;
+        if (k === 'arrowleft') p2.keys.a = false;
+        if (k === 'arrowright') p2.keys.d = false;
+        if (k === '1') p2.keys.j = false;
+        if (k === '2') p2.keys.k = false;
+        if (k === '4') p2.keys.u = false; // mapped U to 4
+        if (k === '3') p2.keys.l = false; // Jump mapped to 3
+        if (k === '5') p2.keys.i = false;
+        if (k === '6') p2.keys.o = false;
+    });
+
+    function checkCollisions() {
+        // Hitboxes (Melee, Ults, AoE)
+        hitboxes.forEach(hb => {
+            if (!hb.active) return;
+            
+            // Check Shield block (Aeolus Assistant)
+            let isBlocked = false;
+            if (hb.damage > 0) {
+                hitboxes.forEach(shield => {
+                    if (shield.owner && shield.owner !== hb.owner && shield.damage === 0 && Math.abs(hb.x - shield.x) < 50) isBlocked = true;
+                });
+            }
+            if(isBlocked) return;
+
+            [p1, p2].forEach(p => {
+                if (p !== hb.owner && !hb.hitPlayers.has(p)) {
+                    if (Math.abs(hb.x - p.x) < hb.w/2 + 25 && Math.abs(hb.y - (p.y - 40)) < hb.h/2 + 45) {
+                        
+                        // Chronos Slow effect Check
+                        if(hb.damage === 0 && hb.color === 'rgba(255,248,220,0.3)') {
+                             p.slowTimer = 120;
+                        } else {
+                             // Fallback to relative position if map hazard (null owner)
+                             let kbDir = hb.owner ? hb.owner.dir : (hb.x < p.x ? 1 : -1);
+                             p.takeDamage(hb.damage, hb.knockback, kbDir);
+                        }
+                        hb.hitPlayers.add(p);
+                    }
+                }
+            });
+        });
+
+        // Projectiles
+        projectiles.forEach(pj => {
+            if (!pj.active) return;
+            
+            // Shield check for projectiles
+            let isBlocked = false;
+            hitboxes.forEach(shield => {
+                 if (shield.owner && shield.owner !== pj.owner && shield.damage === 0 && Math.abs(pj.x - shield.x) < 50) isBlocked = true;
+            });
+            if(isBlocked) { pj.active = false; spawnParticles(pj.x, pj.y, pj.color, 10, 5, 10, 3); return; }
+
+            [p1, p2].forEach(p => {
+                if (p !== pj.owner) {
+                    if (Math.abs(pj.x - p.x) < pj.w/2 + 25 && Math.abs(pj.y - (p.y - 40)) < pj.h/2 + 45) {
+                        let isPetrify = pj.damage === 10 && pj.color === assistantRoster[3].color;
+                        let projKbDir = pj.owner ? pj.owner.dir : (pj.vx > 0 ? 1 : -1);
+                        p.takeDamage(pj.damage, 15, Math.sign(pj.vx) || projKbDir, isPetrify);
+                        pj.active = false;
+                    }
+                }
+            });
+        });
+    }
+
+    function manageMapHazards() {
+        if(selections.map.id === 'cyber' && frameCount % 300 === 0) {
+            // Random Laser
+            let lx = Math.random() * (worldWidth - 400) + 200;
+            hitboxes.push(new Hitbox(lx, worldHeight/2, 60, worldHeight, '#f00', 30, null, 30, 0, true));
+            spawnParticles(lx, worldHeight-100, '#f00', 30, 20, 20, 5);
+        }
+        if(selections.map.id === 'thunder' && frameCount % 200 === 0) {
+            let p = Math.random() > 0.5 ? p1 : p2;
+            hitboxes.push(new Hitbox(p.x, worldHeight/2, 80, worldHeight, '#ffd700', 25, null, 15, 10, true));
+        }
+        if(selections.map.id === 'toxic' && frameCount % 60 === 0) {
+            if(p1.grounded) p1.hp -= 2;
+            if(p2.grounded) p2.hp -= 2;
+        }
+    }
+
+    function updateUI() {
+        document.getElementById('p1Hp').style.width = Math.max(0, (p1.hp / p1.maxHp) * 100) + '%';
+        document.getElementById('p1En').style.width = Math.min(100, (p1.energy / 100) * 100) + '%';
+        if (document.getElementById('p1EnText')) {
+            document.getElementById('p1EnText').innerText = `EN: ${Math.floor(p1.energy)}`;
+        }
+        document.getElementById('p1UltCd').style.height = (p1.attackCd / 120 * 100) + '%';
+        document.getElementById('p1SupCd').style.height = (p1.supCd / 900 * 100) + '%';
+
+        document.getElementById('p2Hp').style.width = Math.max(0, (p2.hp / p2.maxHp) * 100) + '%';
+        document.getElementById('p2En').style.width = Math.min(100, (p2.energy / 100) * 100) + '%';
+        if (document.getElementById('p2EnText')) {
+            document.getElementById('p2EnText').innerText = `EN: ${Math.floor(p2.energy)}`;
+        }
+        document.getElementById('p2UltCd').style.height = (p2.attackCd / 120 * 100) + '%';
+        document.getElementById('p2SupCd').style.height = (p2.supCd / 900 * 100) + '%';
+
+        if (p1.hp <= 0 || p2.hp <= 0) {
+            if(gameActive) { // Only run once when someone dies
+                gameActive = false;
+                let msg = document.getElementById('message');
+                msg.style.display = 'flex';
+                document.getElementById('winnerText').innerText = (p1.hp <= 0 && p2.hp <= 0) ? "DRAW!" : (p1.hp > 0 ? "P1 WINS!" : "P2 WINS!");
+                document.getElementById('endButtons').style.display = 'flex';
+                document.getElementById('pauseBtn').style.display = 'none';
+            }
+        }
+    }
+
+    function gameLoop() {
+        if (!gameActive || isPaused) return;
+        frameCount++;
+
+        // Calculate required zoom to keep both stickmen in view at all times
+        let distanceX = Math.abs(p1.x - p2.x) + 320;
+        let distanceY = Math.abs(p1.y - p2.y) + 320;
+        let targetZoom = Math.min(1.2, Math.max(0.4, Math.min(width / distanceX, height / distanceY)));
+        camera.zoom += (targetZoom - camera.zoom) * 0.1;
+
+        let midX = (p1.x + p2.x) / 2;
+        let midY = (p1.y + p2.y) / 2 - 20;
+
+        let targetCamX = midX - (width / (2 * camera.zoom));
+        let targetCamY = midY - (height / (2 * camera.zoom));
+
+        targetCamX = Math.max(-50, Math.min(targetCamX, worldWidth - (width / camera.zoom) + 50));
+        targetCamY = Math.max(-50, Math.min(targetCamY, worldHeight - (height / camera.zoom) + 50));
+
+        camera.x += (targetCamX - camera.x) * 0.1;
+        camera.y += (targetCamY - camera.y) * 0.1;
+
+        // Background Draw
+        ctx.fillStyle = (globalTimeFreeze > 0) ? '#000' : selections.map.bg;
+        ctx.fillRect(0, 0, width, height);
+
+        ctx.save();
+        if (screenShake > 0) {
+            ctx.translate(Math.random()*screenShake - screenShake/2, Math.random()*screenShake - screenShake/2);
+            screenShake *= 0.85; if (screenShake < 0.5) screenShake = 0;
+        }
+
+        ctx.scale(camera.zoom, camera.zoom);
+        ctx.translate(-camera.x, -camera.y);
+
+        // Map Parallax / Cyber Grid
+        ctx.strokeStyle = `rgba(255, 255, 255, 0.05)`; ctx.lineWidth = 1;
+        ctx.beginPath();
+        let bgOffsetX = (camera.x * 0.2) % 100; let bgOffsetY = (camera.y * 0.2) % 100;
+        for(let i = 0; i < width + 100; i += 100) { let x = camera.x + i - bgOffsetX; ctx.moveTo(x, camera.y); ctx.lineTo(x, camera.y + height); }
+        for(let i = 0; i < height + 100; i += 100) { let y = camera.y + i - bgOffsetY; ctx.moveTo(camera.x, y); ctx.lineTo(camera.x + width, y); }
+        ctx.stroke();
+
+        // Floor
+        ctx.fillStyle = '#050505'; ctx.fillRect(0, worldHeight - 100, worldWidth, 100);
+        ctx.strokeStyle = selections.map.color; ctx.lineWidth = 4; ctx.shadowColor = selections.map.color; ctx.shadowBlur = 20;
+        ctx.beginPath(); ctx.moveTo(0, worldHeight - 100); ctx.lineTo(worldWidth, worldHeight - 100); ctx.stroke();
+
+        // Magma pits visual
+        if(selections.map.id === 'magma') {
+            ctx.fillStyle = '#ff4500'; ctx.fillRect(0, worldHeight-96, 200, 100); ctx.fillRect(worldWidth-200, worldHeight-96, 200, 100);
+        }
+
+        // Logic & Global Freeze
+        if (globalTimeFreeze > 0) {
+            globalTimeFreeze--;
+            hitboxes.forEach(h => h.update()); // Only hitboxes update during Ult freeze
+            
+            // Screen Flash effect
+            ctx.fillStyle = `rgba(255, 255, 255, ${Math.sin(globalTimeFreeze*0.2)*0.2})`;
+            ctx.fillRect(camera.x, camera.y, width / camera.zoom, height / camera.zoom);
+
+        } else {
+            p1.update(); p2.update();
+            hitboxes.forEach(h => h.update()); projectiles.forEach(p => p.update());
+            particles.forEach(pt => pt.update()); ghosts.forEach(g => g.update());
+            supports.forEach(s => s.update()); damageTexts.forEach(d => d.update());
+            manageMapHazards();
+            checkCollisions();
+        }
+
+        // Cleanup
+        hitboxes = hitboxes.filter(h => h.active); projectiles = projectiles.filter(p => p.active);
+        supports = supports.filter(s => s.life > 0); damageTexts = damageTexts.filter(d => d.life > 0);
+        particles = particles.filter(pt => pt.life > 0); ghosts = ghosts.filter(g => g.life > 0);
+
+        // Draw Everything
+        ghosts.forEach(g => g.draw(ctx));
+        p1.draw(ctx); p2.draw(ctx);
+        supports.forEach(s => s.draw(ctx));
+        hitboxes.forEach(h => h.draw(ctx));
+        projectiles.forEach(p => p.draw(ctx));
+        particles.forEach(pt => pt.draw(ctx));
+        damageTexts.forEach(d => d.draw(ctx));
+
+        ctx.restore();
+        updateUI();
+        requestAnimationFrame(gameLoop);
+    }
+
+    function togglePause() {
+        if (!gameActive) return;
+        isPaused = !isPaused;
+        const pMenu = document.getElementById('pauseMenu');
+        pMenu.style.display = isPaused ? 'flex' : 'none';
+        if (!isPaused) {
+            // Reset keys to prevent sticking after unpausing
+            p1.keys = { w: false, s: false, a: false, d: false, j: false, k: false, l: false, u: false, i: false, o: false };
+            p2.keys = { w: false, s: false, a: false, d: false, j: false, k: false, l: false, u: false, i: false, o: false };
+            requestAnimationFrame(gameLoop);
+        }
+    }
+
+    function goHome() {
+        gameActive = false;
+        isPaused = false;
+        document.getElementById('pauseMenu').style.display = 'none';
+        document.getElementById('uiLayer').style.display = 'none';
+        document.getElementById('message').style.display = 'none';
+        document.getElementById('endButtons').style.display = 'none';
+        document.getElementById('menu').style.display = 'flex';
+        
+        // Reset selections for a fresh start
+        selectStep = 0;
+        selections = { p1Main: null, p1Sup: null, p2Main: null, p2Sup: null, map: null };
+        document.getElementById('selectPhase').innerText = "Player 1: Select Main Element";
+        document.getElementById('startBtn').style.display = 'none';
+        renderMenuGrid(characterRoster);
+
+        // Clear canvas
+        ctx.fillStyle = '#020205';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    function startGame() {
+        document.getElementById('menu').style.display = 'none';
+        document.getElementById('uiLayer').style.display = 'block';
+        document.getElementById('pauseBtn').style.display = 'flex';
+        document.getElementById('message').style.display = 'none';
+        document.getElementById('endButtons').style.display = 'none';
+        
+        document.getElementById('p1Name').innerText = selections.p1Main.name + " + " + selections.p1Sup.name;
+        document.getElementById('p1Name').style.color = selections.p1Main.color;
+        document.getElementById('p2Name').innerText = selections.p2Main.name + " + " + selections.p2Sup.name;
+        document.getElementById('p2Name').style.color = selections.p2Main.color;
+
+        // Spawn positions
+        p1 = new Player(worldWidth * 0.3, worldHeight - 100, selections.p1Main, selections.p1Sup, {}, true);
+        p2 = new Player(worldWidth * 0.7, worldHeight - 100, selections.p2Main, selections.p2Sup, {}, false);
+        
+        // Reset arrays
+        hitboxes = []; projectiles = []; particles = [];
+        ghosts = []; damageTexts = []; supports = [];
+        
+        gameActive = true; frameCount = 0; isPaused = false;
+        
+        let msg = document.getElementById('message');
+        msg.style.display = 'flex';
+        document.getElementById('winnerText').innerText = "FIGHT!";
+        setTimeout(() => { if(gameActive) msg.style.display = 'none'; }, 1500);
+
+        requestAnimationFrame(gameLoop);
+    }
+</script>
+</body>
+</html>
